@@ -13,13 +13,24 @@ export function isDbDown(err: unknown): boolean {
   return e?.fatal === true || (typeof e?.code === 'string' && DB_DOWN.has(e.code))
 }
 
+const STUCK_MS = 10_000 // a probe still unanswered after this long no longer blocks a new one
+
 export function registerHealth(app: FastifyInstance, deps: Pick<AppDeps, 'db' | 'ready' | 'notReadyCode'>): void {
+  // One probe at a time: a db that accepts connections but never answers must not get a new pooled
+  // connection per poll (each open tab polls), or the pool fills and every route hangs.
+  let probeStartedAt = 0
+  let probing = false
   app.get('/health', async (_req, reply) => {
     if (deps.ready?.() === false) return reply.code(503).send({ code: deps.notReadyCode?.() ?? 'db_unavailable' })
+    if (probing && Date.now() - probeStartedAt < STUCK_MS) return reply.code(503).send({ code: 'db_unavailable' })
+    probing = true
+    probeStartedAt = Date.now()
+    const probe = sql`select 1`.execute(deps.db)
+    probe.then(() => { probing = false }, () => { probing = false })
     let timer: NodeJS.Timeout | undefined
     try {
       await Promise.race([
-        sql`select 1`.execute(deps.db),
+        probe,
         new Promise((_, rej) => { timer = setTimeout(() => rej(Object.assign(new Error('health timeout'), { code: 'ETIMEDOUT' })), 2000) }),
       ])
       return { ok: true }

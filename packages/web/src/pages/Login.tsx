@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react'
-import { api, ApiError } from '../api'
+import { useEffect, useState, type FormEvent } from 'react'
+import { api, ApiError, RECOVERED_EVENT } from '../api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 
@@ -7,6 +7,11 @@ export function Login({ onDone }: { onDone: () => void }) {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    const clear = () => setError('')
+    window.addEventListener(RECOVERED_EVENT, clear)
+    return () => window.removeEventListener(RECOVERED_EVENT, clear)
+  }, [])
 
   async function submit(e: FormEvent) {
     e.preventDefault()

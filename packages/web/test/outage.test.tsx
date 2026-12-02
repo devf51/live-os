@@ -15,6 +15,7 @@ it('classify', () => {
   expect(classify(404)).toBeNull()
   expect(classify(503, { code: 'db_unavailable' })).toBe('db')
   expect(classify(500, { code: 'server_error', ref: 'ab12' })).toBe('server')
+  expect(classify(503, { code: 'migration_failed' })).toBe('migration')
   expect(classify(502)).toBe('network')
   expect(classify(504)).toBe('network')
   expect(classify(500)).toBe('network')
@@ -112,15 +113,52 @@ it('polls /health with backoff 5s, 10s and closes itself once it answers 200', a
   expect(await screen.findByRole('log', { name: 'บทสนทนา' })).toBeTruthy()
 })
 
-it('concurrent failures keep one overlay and do not restart the countdown', async () => {
+it('a second failure while the overlay is up does not replace the first outage', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
-  const f = mock((u) => u === '/health' ? json(503, { code: 'db_unavailable' }) : (() => { throw new TypeError('x') })())
+  mock(() => { throw new TypeError('x') })
   render(<App />)
   await screen.findByText('ต่อเซิร์ฟเวอร์ไม่ได้')
-  await tick(3000)
-  await act(async () => { await api('/other').catch(() => {}) }) // second failure while the overlay is up
-  await tick(2000)
-  expect(healthCalls(f)).toBe(1) // 5s after the FIRST failure
+  act(() => { window.dispatchEvent(new CustomEvent<Outage>(OUTAGE_EVENT, { detail: { layer: 'db', status: 503, at: new Date().toISOString() } })) })
+  expect(screen.getByText('ต่อเซิร์ฟเวอร์ไม่ได้')).toBeTruthy()
+  expect(screen.queryByText(/HTTP 503/)).toBeNull() // the technical line still describes the FIRST outage
+})
+
+it('a 200 from /health without {ok:true} (e.g. a SPA fallback page) is not recovery', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  let good = false
+  const f = mock((u) => {
+    if (u === '/health') return good ? json(200, { ok: true }) : new Response('<!doctype html>', { status: 200 })
+    if (good) return u.startsWith('/chat/messages') ? json(200, []) : json(200, { ok: true })
+    throw new TypeError('x')
+  })
+  render(<App />)
+  await screen.findByText('ต่อเซิร์ฟเวอร์ไม่ได้')
+  const meCalls = () => f.mock.calls.filter((c) => c[0] === '/auth/me').length
+  await tick(5000)
+  expect(healthCalls(f)).toBe(1)
+  expect(meCalls()).toBe(1) // false recovery would have re-run /auth/me
+  expect(screen.getByText('ต่อเซิร์ฟเวอร์ไม่ได้')).toBeTruthy()
+  good = true
+  await tick(12_000) // second poll is due 10s after the first
+  expect(screen.queryByText('ต่อเซิร์ฟเวอร์ไม่ได้')).toBeNull()
+})
+
+it('Login drops its stale "can not connect" error once the outage clears', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  let up = false
+  mock((u) => {
+    if (u === '/health') return up ? json(200, { ok: true }) : json(503, { code: 'db_unavailable' })
+    if (u === '/auth/me') return json(401, { error: 'unauthorized' })
+    if (!up) throw new TypeError('x')
+    return json(200, { ok: true })
+  })
+  render(<App />)
+  await userEvent.type(await screen.findByLabelText('รหัสผ่าน'), 'pw')
+  await userEvent.click(screen.getByRole('button', { name: 'เข้าสู่ระบบ' }))
+  expect(await screen.findByText(/ขออภัย เชื่อมต่อไม่ได้/)).toBeTruthy()
+  up = true
+  await tick(5000)
+  expect(screen.queryByText(/ขออภัย เชื่อมต่อไม่ได้/)).toBeNull()
 })
 
 it('keeps the typed message through an outage', async () => {
@@ -172,4 +210,15 @@ it('a /health poll that hangs is aborted and the countdown restarts', async () =
   await tick(5000) // the hung poll times out here
   await tick(10_000) // next poll after the 10s backoff
   expect(healthCalls(f)).toBe(2)
+})
+
+it('migration_failed is shown as its own layer, not blamed on MySQL, and keeps polling', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const f = mock((u) => u === '/health' ? json(503, { code: 'migration_failed' }) : json(503, { code: 'migration_failed' }))
+  render(<App />)
+  expect((await screen.findByRole('alert')).textContent).toContain('migration ล้มเหลว')
+  expect(screen.queryByText(/ต่อไม่ได้/)).toBeNull()
+  await tick(5000)
+  expect(healthCalls(f)).toBe(1)
+  expect(screen.getByRole('alert').textContent).toContain('migration ล้มเหลว') // still migration after a poll that says migration_failed
 })

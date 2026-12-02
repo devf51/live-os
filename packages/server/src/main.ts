@@ -5,6 +5,7 @@ import { seedDefaultCategories } from './ledger/ledger.js'
 import { WebPushSender } from './push/push.js'
 import { startScheduler } from './reminders/scheduler.js'
 import { retryUntil } from './boot.js'
+import { isDbDown } from './health.js'
 
 const { OWNER_PASSWORD_HASH, SESSION_SECRET, DATABASE_URL, PORT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT } = process.env
 if (!OWNER_PASSWORD_HASH || !SESSION_SECRET || !DATABASE_URL || !VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY || !VAPID_SUBJECT) {
@@ -14,6 +15,7 @@ if (!OWNER_PASSWORD_HASH || !SESSION_SECRET || !DATABASE_URL || !VAPID_PUBLIC_KE
 
 const db = createDb(DATABASE_URL)
 let ready = false
+let bootCode: 'db_unavailable' | 'migration_failed' = 'db_unavailable'
 let closing = false
 
 let sender: WebPushSender
@@ -35,16 +37,21 @@ const app = buildApp({
   ownerPasswordHash: OWNER_PASSWORD_HASH,
   sessionSecret: SESSION_SECRET,
   ready: () => ready,
+  notReadyCode: () => bootCode,
 })
 await app.listen({ port: Number(PORT ?? 3000), host: '0.0.0.0' })
 let scheduler: ReturnType<typeof startScheduler> | undefined
 // listen first so /health can say "db down" instead of the whole server being unreachable
 void retryUntil(async () => { await migrate(db); await seedDefaultCategories(db) }, {
   delayMs: 2000,
-  onError: (e) => console.error('db not ready:', e instanceof Error ? e.message : e),
+  onError: (e) => {
+    // connection trouble vs. a migration/seed that fails against a reachable db: the page says which; the full message stays in this log
+    bootCode = isDbDown(e) ? 'db_unavailable' : 'migration_failed'
+    console.error(`db not ready (${bootCode}):`, e instanceof Error ? e.message : e)
+  },
   stopped: () => closing,
 }).then((ok) => {
-  if (!ok) return
+  if (!ok || closing) return // migrate can finish after SIGTERM: do not start a scheduler on a closing pool
   ready = true
   scheduler = startScheduler({ db, sender, now: () => new Date() })
 })

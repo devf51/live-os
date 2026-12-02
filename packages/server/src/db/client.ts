@@ -13,7 +13,7 @@ const migrations = [
 
 export function createDb(url: string): Kysely<Schema> {
   // dateStrings DATE: habit_logs.day stays 'YYYY-MM-DD'; DATETIME still becomes a (UTC) Date
-  const pool = createPool({ uri: url, timezone: 'Z', dateStrings: ['DATE'] })
+  const pool = createPool({ uri: url, timezone: 'Z', dateStrings: ['DATE'], connectTimeout: 5000 })
   // every pooled connection stores/defaults times in UTC (CURRENT_TIMESTAMP follows the session zone)
   pool.on('connection', (c) => c.query("SET time_zone = '+00:00'"))
   // cast: mysql2 3.24 Pool typings don't match kysely's MysqlPool, runtime is fine

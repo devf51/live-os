@@ -19,6 +19,7 @@ export interface AppDeps {
   sender: PushSender
   vapidPublicKey: string
   now?: () => Date
+  notReadyCode?: () => 'db_unavailable' | 'migration_failed' // why we are not ready (default db_unavailable)
   ready?: () => boolean // false while the db is still being migrated: every route but /health answers 503
   secureCookie?: boolean // default: true unless NODE_ENV=test
 }
@@ -30,7 +31,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   // (later tasks: just `app.register(...)` here) is protected, 404s included.
   authRoutes(app, deps, deps.now ?? (() => new Date()), deps.secureCookie ?? process.env.NODE_ENV !== 'test')
   app.addHook('onRequest', async (req, reply) => {
-    if (deps.ready?.() === false && req.url.split('?')[0] !== '/health') return reply.code(503).send({ code: 'db_unavailable' })
+    if (deps.ready?.() === false && req.url.split('?')[0] !== '/health') return reply.code(503).send({ code: deps.notReadyCode?.() ?? 'db_unavailable' })
   })
   app.setErrorHandler((err: Error & { statusCode?: number }, _req, reply) => {
     if (err.statusCode && err.statusCode < 500) return reply.send(err)

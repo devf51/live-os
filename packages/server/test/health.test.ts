@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { Kysely, MysqlAdapter, MysqlIntrospector, MysqlQueryCompiler } from 'kysely'
+import type { Schema } from '../src/db/schema.js'
 import { buildApp } from '../src/app.js'
 import { createDb } from '../src/db/client.js'
 import { signSession } from '../src/auth/auth.js'
@@ -37,6 +39,15 @@ describe('error handler', () => {
     expect(r.statusCode).toBe(503)
     expect(r.json()).toEqual({ code: 'db_unavailable' })
   })
+  it.each([
+    ['ECONNRESET', { code: 'ECONNRESET' }],
+    ['ER_SERVER_SHUTDOWN', { code: 'ER_SERVER_SHUTDOWN' }],
+    ['a fatal mysql2 error', { fatal: true }],
+  ])('%s (mysql restarted mid-use) -> 503 db_unavailable', async (_n, props) => {
+    const r = await boom(Object.assign(new Error('x'), props)).inject({ url: '/boom', cookies })
+    expect(r.statusCode).toBe(503)
+    expect(r.json()).toEqual({ code: 'db_unavailable' })
+  })
   it('other error -> 500 server_error with ref and no raw message', async () => {
     const r = await boom(new Error('secret-host')).inject({ url: '/boom', cookies })
     expect(r.statusCode).toBe(500)
@@ -50,6 +61,17 @@ describe('error handler', () => {
   })
 })
 
+describe('ready gate, boot failure kind', () => {
+  it('says migration_failed (not db_unavailable) when the db is reachable but setup failed', async () => {
+    const app = buildApp({ db: deadDb(), ownerPasswordHash: 'x', sessionSecret: SECRET, ...testPush, ready: () => false, notReadyCode: () => 'migration_failed' })
+    for (const req of [{ url: '/health' }, { url: '/chat/messages', cookies }]) {
+      const r = await app.inject(req)
+      expect(r.statusCode).toBe(503)
+      expect(r.json()).toEqual({ code: 'migration_failed' })
+    }
+  })
+})
+
 describe('ready gate', () => {
   it('503 on routes and /health until ready', async () => {
     const app = mk({ ready: () => false })
@@ -57,5 +79,29 @@ describe('ready gate', () => {
     expect(a.statusCode).toBe(503)
     expect(a.json()).toEqual({ code: 'db_unavailable' })
     expect((await app.inject({ url: '/health' })).statusCode).toBe(503)
+  })
+})
+
+describe('/health against a db that accepts the connection but never answers', () => {
+  it('503s every time but sends only one probe at a time, so polling cannot fill the pool', async () => {
+    let probes = 0
+    const conn = { executeQuery: () => { probes++; return new Promise(() => {}) }, streamQuery: () => { throw new Error('unused') } }
+    const driver = {
+      init: async () => {}, acquireConnection: async () => conn, releaseConnection: async () => {}, destroy: async () => {},
+      beginTransaction: async () => {}, commitTransaction: async () => {}, rollbackTransaction: async () => {},
+    }
+    const db = new Kysely<Schema>({
+      dialect: {
+        createAdapter: () => new MysqlAdapter(), createDriver: () => driver as never,
+        createIntrospector: (d) => new MysqlIntrospector(d), createQueryCompiler: () => new MysqlQueryCompiler(),
+      },
+    })
+    const app = buildApp({ db, ownerPasswordHash: 'x', sessionSecret: SECRET, ...testPush })
+    for (let i = 0; i < 3; i++) {
+      const r = await app.inject({ url: '/health' })
+      expect(r.statusCode).toBe(503)
+      expect(r.json()).toEqual({ code: 'db_unavailable' })
+    }
+    expect(probes).toBe(1)
   })
 })

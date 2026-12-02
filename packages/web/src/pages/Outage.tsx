@@ -5,6 +5,7 @@ import type { Outage as OutageInfo, OutageLayer } from '../api'
 const TEXT: Record<OutageLayer, { title: string; hint: string }> = {
   network: { title: 'ต่อเซิร์ฟเวอร์ไม่ได้', hint: 'เช็กว่าเซิร์ฟเวอร์รันอยู่และเน็ตของเครื่องนี้ปกติ' },
   db: { title: 'เซิร์ฟเวอร์ปกติ แต่ฐานข้อมูลต่อไม่ได้', hint: 'เช็กว่า MySQL รันอยู่และ DATABASE_URL ถูกต้อง' },
+  migration: { title: 'เซิร์ฟเวอร์ต่อ MySQL ได้ แต่ migration ล้มเหลว', hint: 'ดูข้อความ error ใน log ของเซิร์ฟเวอร์ (บรรทัด "db not ready (migration_failed)") แล้วแก้ที่ migration หรือข้อมูลในฐานข้อมูล' },
   server: { title: 'เซิร์ฟเวอร์ผิดพลาด', hint: 'ดู log ของเซิร์ฟเวอร์ด้วยรหัส ref ที่แสดง' },
 }
 const DELAYS = [5, 10, 20, 30] // seconds between /health polls, capped at the last
@@ -23,8 +24,10 @@ export function Outage({ outage, onRecovered, onDismiss }: { outage: OutageInfo;
     const timer = setTimeout(() => ctl.abort(), 5000) // a black-holed network must not freeze the countdown
     try {
       const res = await fetch('/health', { signal: ctl.signal })
-      if (res.ok) return onRecovered()
-      setLayer(res.status === 503 ? 'db' : 'network')
+      // 200 alone is not enough: a SPA fallback page or a proxy can answer 200 for /health
+      const body = await res.json().catch(() => null)
+      if (res.ok && body?.ok === true) return onRecovered()
+      setLayer(res.status === 503 && body?.code === 'migration_failed' ? 'migration' : res.status === 503 && body?.code === 'db_unavailable' ? 'db' : 'network')
     } catch {
       setLayer('network')
     } finally {

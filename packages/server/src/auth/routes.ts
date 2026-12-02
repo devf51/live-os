@@ -11,7 +11,7 @@ export function authRoutes(app: FastifyInstance, deps: AppDeps, now: () => Date,
   const fails = new Map<string, { n: number; since: number }>()
 
   app.addHook('onRequest', async (req: FastifyRequest, reply: FastifyReply) => {
-    if (req.url.split('?')[0] === '/auth/login' || req.url.split('?')[0] === '/auth/logout') return
+    if (['/auth/login', '/auth/logout', '/health'].includes(req.url.split('?')[0])) return
     const tok = req.cookies[COOKIE]
     if (!tok || !verifySession(deps.sessionSecret, tok, now())) {
       return reply.code(401).send({ error: 'unauthorized' })

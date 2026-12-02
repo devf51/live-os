@@ -15,6 +15,7 @@ it('classify', () => {
   expect(classify(404)).toBeNull()
   expect(classify(503, { code: 'db_unavailable' })).toBe('db')
   expect(classify(500, { code: 'server_error', ref: 'ab12' })).toBe('server')
+  expect(classify(503, { code: 'migration_failed' })).toBe('migration')
   expect(classify(502)).toBe('network')
   expect(classify(504)).toBe('network')
   expect(classify(500)).toBe('network')
@@ -209,4 +210,15 @@ it('a /health poll that hangs is aborted and the countdown restarts', async () =
   await tick(5000) // the hung poll times out here
   await tick(10_000) // next poll after the 10s backoff
   expect(healthCalls(f)).toBe(2)
+})
+
+it('migration_failed is shown as its own layer, not blamed on MySQL, and keeps polling', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const f = mock((u) => u === '/health' ? json(503, { code: 'migration_failed' }) : json(503, { code: 'migration_failed' }))
+  render(<App />)
+  expect((await screen.findByRole('alert')).textContent).toContain('migration ล้มเหลว')
+  expect(screen.queryByText(/ต่อไม่ได้/)).toBeNull()
+  await tick(5000)
+  expect(healthCalls(f)).toBe(1)
+  expect(screen.getByRole('alert').textContent).toContain('migration ล้มเหลว') // still migration after a poll that says migration_failed
 })

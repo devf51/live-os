@@ -59,6 +59,17 @@ describe('error handler', () => {
   })
 })
 
+describe('ready gate, boot failure kind', () => {
+  it('says migration_failed (not db_unavailable) when the db is reachable but setup failed', async () => {
+    const app = buildApp({ db: deadDb(), ownerPasswordHash: 'x', sessionSecret: SECRET, ...testPush, ready: () => false, notReadyCode: () => 'migration_failed' })
+    for (const req of [{ url: '/health' }, { url: '/chat/messages', cookies }]) {
+      const r = await app.inject(req)
+      expect(r.statusCode).toBe(503)
+      expect(r.json()).toEqual({ code: 'migration_failed' })
+    }
+  })
+})
+
 describe('ready gate', () => {
   it('503 on routes and /health until ready', async () => {
     const app = mk({ ready: () => false })

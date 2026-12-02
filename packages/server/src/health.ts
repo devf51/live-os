@@ -13,9 +13,9 @@ export function isDbDown(err: unknown): boolean {
   return e?.fatal === true || (typeof e?.code === 'string' && DB_DOWN.has(e.code))
 }
 
-export function registerHealth(app: FastifyInstance, deps: Pick<AppDeps, 'db' | 'ready'>): void {
+export function registerHealth(app: FastifyInstance, deps: Pick<AppDeps, 'db' | 'ready' | 'notReadyCode'>): void {
   app.get('/health', async (_req, reply) => {
-    if (deps.ready?.() === false) return reply.code(503).send({ code: 'db_unavailable' })
+    if (deps.ready?.() === false) return reply.code(503).send({ code: deps.notReadyCode?.() ?? 'db_unavailable' })
     let timer: NodeJS.Timeout | undefined
     try {
       await Promise.race([

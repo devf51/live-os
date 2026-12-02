@@ -18,7 +18,9 @@ it('classify', () => {
   expect(classify(502)).toBe('network')
   expect(classify(504)).toBe('network')
   expect(classify(500)).toBe('network')
-  expect(classify(503, { error: 'ยังไม่ได้ตั้งค่า' })).toBeNull()
+  expect(classify(503, { code: 'llm_unconfigured', error: 'ยังไม่ได้ตั้งค่า' })).toBeNull()
+  // Fastify's own answer while closing has an `error` field too but is a real outage
+  expect(classify(503, { error: 'Service Unavailable' })).toBe('network')
 })
 
 function capture() {
@@ -46,7 +48,7 @@ it('db 503 -> db outage with status; ApiError still thrown', async () => {
 })
 
 it('LLM-not-configured 503 passes through with no outage event', async () => {
-  vi.stubGlobal('fetch', vi.fn(async () => json(503, { error: 'ยังไม่ได้ตั้งค่า' })))
+  vi.stubGlobal('fetch', vi.fn(async () => json(503, { code: 'llm_unconfigured', error: 'ยังไม่ได้ตั้งค่า' })))
   const c = capture()
   const e = (await api('/chat').catch((x) => x)) as ApiError
   c.off()
@@ -139,4 +141,35 @@ it('keeps the typed message through an outage', async () => {
   await tick(5000)
   expect(screen.queryByRole('button', { name: 'ลองใหม่เดี๋ยวนี้' })).toBeNull()
   expect((await screen.findByPlaceholderText('พิมพ์เล่าให้ฟังได้เลย…') as HTMLTextAreaElement).value).toBe('กินข้าว 50')
+})
+
+it('Chat reloads its messages once the outage clears (it was left on its error screen before)', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  let dbUp = false
+  mock((u) => {
+    if (u === '/health') return dbUp ? json(200, { ok: true }) : json(503, { code: 'db_unavailable' })
+    if (u.startsWith('/chat/messages')) return dbUp ? json(200, []) : json(503, { code: 'db_unavailable' })
+    return json(200, { ok: true })
+  })
+  render(<App />)
+  await screen.findByText(/ฐานข้อมูลต่อไม่ได้/)
+  dbUp = true
+  await tick(5000)
+  expect(await screen.findByRole('log', { name: 'บทสนทนา' })).toBeTruthy()
+  expect(screen.queryByText(/โหลดข้อมูลไม่ได้/)).toBeNull()
+})
+
+it('a /health poll that hangs is aborted and the countdown restarts', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const f = mock((u, init) => {
+    if (u !== '/health') throw new TypeError('x')
+    return new Promise<Response>((_, rej) => init?.signal?.addEventListener('abort', () => rej(new DOMException('timeout', 'TimeoutError'))))
+  })
+  render(<App />)
+  await screen.findByText('ต่อเซิร์ฟเวอร์ไม่ได้')
+  await tick(5000)
+  expect(healthCalls(f)).toBe(1)
+  await tick(5000) // the hung poll times out here
+  await tick(10_000) // next poll after the 10s backoff
+  expect(healthCalls(f)).toBe(2)
 })

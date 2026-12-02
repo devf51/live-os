@@ -1,5 +1,6 @@
 export const UNAUTHORIZED_EVENT = 'live-os:unauthorized'
 export const OUTAGE_EVENT = 'live-os:outage'
+export const RECOVERED_EVENT = 'live-os:recovered'
 
 export type OutageLayer = 'network' | 'db' | 'server'
 export interface Outage { layer: OutageLayer; status?: number; ref?: string; at: string }
@@ -16,7 +17,7 @@ export function classify(status: number, body?: Body): OutageLayer | null {
   if (status < 500) return null
   if (body?.code === 'db_unavailable') return 'db'
   if (body?.code === 'server_error') return 'server'
-  if (status === 503 && body?.error) return null // e.g. POST /chat without ANTHROPIC_API_KEY: handled by the caller
+  if (body?.code === 'llm_unconfigured') return null // POST /chat without ANTHROPIC_API_KEY: the caller shows body.error
   return 'network'
 }
 

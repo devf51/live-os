@@ -19,13 +19,16 @@ export function Outage({ outage, onRecovered, onDismiss }: { outage: OutageInfo;
   async function check() {
     if (checking.current) return
     checking.current = true
+    const ctl = new AbortController()
+    const timer = setTimeout(() => ctl.abort(), 5000) // a black-holed network must not freeze the countdown
     try {
-      const res = await fetch('/health')
+      const res = await fetch('/health', { signal: ctl.signal })
       if (res.ok) return onRecovered()
       setLayer(res.status === 503 ? 'db' : 'network')
     } catch {
       setLayer('network')
     } finally {
+      clearTimeout(timer)
       checking.current = false
     }
     setTries((t) => t + 1)
@@ -34,7 +37,7 @@ export function Outage({ outage, onRecovered, onDismiss }: { outage: OutageInfo;
   useEffect(() => {
     if (!polls) return
     setLeft(DELAYS[Math.min(tries, DELAYS.length - 1)])
-    const id = setInterval(() => setLeft((l) => l - 1), 1000)
+    const id = setInterval(() => setLeft((l) => Math.max(l - 1, 0)), 1000)
     return () => clearInterval(id)
   }, [tries, polls])
   useEffect(() => { if (polls && left <= 0) void check() }, [left]) // eslint-disable-line react-hooks/exhaustive-deps

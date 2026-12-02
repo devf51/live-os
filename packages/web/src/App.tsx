@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Settings as SettingsIcon } from 'lucide-react'
-import { api, ApiError, OUTAGE_EVENT, UNAUTHORIZED_EVENT, type Outage as OutageInfo } from './api'
+import { api, ApiError, OUTAGE_EVENT, RECOVERED_EVENT, UNAUTHORIZED_EVENT, type Outage as OutageInfo } from './api'
 import { Outage } from './pages/Outage'
 import { Login } from './pages/Login'
 import { Settings } from './pages/Settings'
@@ -27,7 +27,7 @@ export function App() {
     }
   }, [n])
 
-  const overlay = outage && <Outage outage={outage} onDismiss={() => setOutage(null)} onRecovered={() => { setOutage(null); setN((x) => x + 1) }} />
+  const overlay = outage && <Outage outage={outage} onDismiss={() => setOutage(null)} onRecovered={() => { setOutage(null); setN((x) => x + 1); window.dispatchEvent(new Event(RECOVERED_EVENT)) }} />
   if (authed === null) return <><p className="p-6" role="status">กำลังโหลด…</p>{overlay}</>
   if (!authed) return <><Login onDone={() => setAuthed(true)} />{overlay}</>
 

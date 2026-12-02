@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
-import { api } from './api'
+import { api, RECOVERED_EVENT } from './api'
 import { Button } from '@/components/ui/button'
 
 export type Load<T> = { data: T | null; error: boolean; reload: () => void; setData: Dispatch<SetStateAction<T | null>> }
@@ -15,6 +15,12 @@ export function useLoad<T>(path: string): Load<T> {
     return () => { live = false }
   }, [path, n])
   const reload = useCallback(() => { setData(null); setN((x) => x + 1) }, [])
+  // an outage that ended while this load was in its error state: try again without the user pressing retry
+  useEffect(() => {
+    if (!error) return
+    window.addEventListener(RECOVERED_EVENT, reload)
+    return () => window.removeEventListener(RECOVERED_EVENT, reload)
+  }, [error, reload])
   return { data, error, reload, setData }
 }
 

@@ -4,6 +4,7 @@ import { createDb, migrate } from './db/client.js'
 import { seedDefaultCategories } from './ledger/ledger.js'
 import { WebPushSender } from './push/push.js'
 import { startScheduler } from './reminders/scheduler.js'
+import { retryUntil } from './boot.js'
 
 const { OWNER_PASSWORD_HASH, SESSION_SECRET, DATABASE_URL, PORT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT } = process.env
 if (!OWNER_PASSWORD_HASH || !SESSION_SECRET || !DATABASE_URL || !VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY || !VAPID_SUBJECT) {
@@ -12,8 +13,8 @@ if (!OWNER_PASSWORD_HASH || !SESSION_SECRET || !DATABASE_URL || !VAPID_PUBLIC_KE
 }
 
 const db = createDb(DATABASE_URL)
-await migrate(db)
-await seedDefaultCategories(db)
+let ready = false
+let closing = false
 
 let sender: WebPushSender
 try {
@@ -33,15 +34,25 @@ const app = buildApp({
   vapidPublicKey: VAPID_PUBLIC_KEY,
   ownerPasswordHash: OWNER_PASSWORD_HASH,
   sessionSecret: SESSION_SECRET,
+  ready: () => ready,
 })
 await app.listen({ port: Number(PORT ?? 3000), host: '0.0.0.0' })
-const scheduler = startScheduler({ db, sender, now: () => new Date() })
-let closing = false
+let scheduler: ReturnType<typeof startScheduler> | undefined
+// listen first so /health can say "db down" instead of the whole server being unreachable
+void retryUntil(async () => { await migrate(db); await seedDefaultCategories(db) }, {
+  delayMs: 2000,
+  onError: (e) => console.error('db not ready:', e instanceof Error ? e.message : e),
+  stopped: () => closing,
+}).then((ok) => {
+  if (!ok) return
+  ready = true
+  scheduler = startScheduler({ db, sender, now: () => new Date() })
+})
 const shutdown = async () => {
   if (closing) return
   closing = true
   try {
-    await scheduler.stop() // let an in-flight tick finish its UPDATE before the pool closes
+    await scheduler?.stop() // let an in-flight tick finish its UPDATE before the pool closes
     await app.close()
     await db.destroy()
     process.exit(0)

@@ -250,7 +250,7 @@ describe('routes', () => {
     await setup(undefined)
     const r = await call('POST', '/chat', { text: 'hi' })
     expect(r.statusCode).toBe(503)
-    expect(r.json()).toEqual({ error: 'ยังไม่ได้ตั้งค่าโมเดล' })
+    expect(r.json()).toEqual({ code: 'llm_unconfigured', error: 'ยังไม่ได้ตั้งค่าโมเดล' })
     expect(await db.selectFrom('chat_messages').select('id').execute()).toHaveLength(0)
     await app.close()
   })

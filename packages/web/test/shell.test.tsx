@@ -51,6 +51,6 @@ it('settings button calls enablePush', async () => {
 it('non-401 failure of /auth/me shows retry, not endless loading', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline') }))
   render(<App />)
-  expect((await screen.findByRole('alert')).textContent).toContain('เชื่อมต่อไม่ได้')
-  expect(screen.getByRole('button', { name: 'ลองใหม่' })).toBeTruthy()
+  expect((await screen.findByRole('alert')).textContent).toContain('ต่อเซิร์ฟเวอร์ไม่ได้')
+  expect(screen.getByRole('button', { name: 'ลองใหม่เดี๋ยวนี้' })).toBeTruthy()
 })

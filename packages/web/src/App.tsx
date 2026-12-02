@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Settings as SettingsIcon } from 'lucide-react'
-import { api, ApiError, UNAUTHORIZED_EVENT } from './api'
+import { api, ApiError, OUTAGE_EVENT, RECOVERED_EVENT, UNAUTHORIZED_EVENT, type Outage as OutageInfo } from './api'
+import { Outage } from './pages/Outage'
 import { Login } from './pages/Login'
 import { Settings } from './pages/Settings'
 import { Chat } from './pages/Chat'
@@ -9,28 +10,29 @@ import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/
 
 export function App() {
   const [authed, setAuthed] = useState<boolean | null>(null)
-  const [offline, setOffline] = useState(false)
+  const [outage, setOutage] = useState<OutageInfo | null>(null)
   const [n, setN] = useState(0)
 
   useEffect(() => {
     const out = () => setAuthed(false)
+    // keep the first outage: later failing calls must not restart the overlay's backoff
+    const down = (e: Event) => setOutage((cur) => cur ?? (e as CustomEvent<OutageInfo>).detail)
     window.addEventListener(UNAUTHORIZED_EVENT, out)
-    setOffline(false)
-    // 401 flips to login via the event; any other failure (offline, server down) must not hang on "loading"
-    api('/auth/me').then(() => setAuthed(true), (e) => { if (!(e instanceof ApiError && e.status === 401)) setOffline(true) })
-    return () => window.removeEventListener(UNAUTHORIZED_EVENT, out)
+    window.addEventListener(OUTAGE_EVENT, down)
+    // 401 flips to login via the event; an outage raises its own overlay; anything else falls through to the login screen
+    api('/auth/me').then(() => setAuthed(true), (e) => { if (!(e instanceof ApiError && e.status === 401)) setAuthed((a) => a ?? false) })
+    return () => {
+      window.removeEventListener(UNAUTHORIZED_EVENT, out)
+      window.removeEventListener(OUTAGE_EVENT, down)
+    }
   }, [n])
 
-  if (offline) return (
-    <div className="grid justify-items-start gap-3 p-6">
-      <p role="alert" className="text-destructive">เชื่อมต่อไม่ได้ ลองใหม่อีกครั้งนะ</p>
-      <Button onClick={() => setN((x) => x + 1)}>ลองใหม่</Button>
-    </div>
-  )
-  if (authed === null) return <p className="p-6" role="status">กำลังโหลด…</p>
-  if (!authed) return <Login onDone={() => setAuthed(true)} />
+  const overlay = outage && <Outage outage={outage} onDismiss={() => setOutage(null)} onRecovered={() => { setOutage(null); setN((x) => x + 1); window.dispatchEvent(new Event(RECOVERED_EVENT)) }} />
+  if (authed === null) return <><p className="p-6" role="status">กำลังโหลด…</p>{overlay}</>
+  if (!authed) return <><Login onDone={() => setAuthed(true)} />{overlay}</>
 
   return (
+    <>
     <div className="mx-auto flex h-dvh max-w-lg flex-col">
       <header className="flex items-center justify-between px-4 pt-[max(0.5rem,env(safe-area-inset-top))]">
         <h1 className="text-lg font-semibold">แชท</h1>
@@ -46,5 +48,7 @@ export function App() {
       </header>
       <Chat />
     </div>
+    {overlay}
+    </>
   )
 }

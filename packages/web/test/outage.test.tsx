@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { act, cleanup, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { App } from '../src/App'
 import { api, ApiError, classify, OUTAGE_EVENT, type Outage } from '../src/api'
 
 const json = (status: number, body?: unknown) => new Response(body === undefined ? null : JSON.stringify(body), { status })
-afterEach(() => vi.unstubAllGlobals())
+beforeEach(() => vi.stubGlobal('matchMedia', () => ({ matches: false })))
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals() })
 
 it('classify', () => {
   expect(classify(401, { error: 'unauthorized' })).toBeNull()
@@ -48,6 +52,91 @@ it('LLM-not-configured 503 passes through with no outage event', async () => {
   c.off()
   expect(e).toBeInstanceOf(ApiError)
   expect(e.status).toBe(503)
-  expect(e.body.error).toBe('ยังไม่ได้ตั้งค่า')
+  expect(e.body?.error).toBe('ยังไม่ได้ตั้งค่า')
   expect(c.seen).toHaveLength(0)
+})
+
+// ---- overlay in <App/> ----
+type Handler = (url: string, init?: RequestInit) => Response | Promise<Response>
+const mock = (h: Handler) => { const f = vi.fn(async (url: string, init?: RequestInit) => h(url, init)); vi.stubGlobal('fetch', f); return f }
+const healthCalls = (f: ReturnType<typeof mock>) => f.mock.calls.filter((c) => c[0] === '/health').length
+const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+
+it('startup fetch failure shows the network overlay', async () => {
+  mock(() => { throw new TypeError('Failed to fetch') })
+  render(<App />)
+  expect(await screen.findByText('ต่อเซิร์ฟเวอร์ไม่ได้')).toBeTruthy()
+})
+
+it('db 503 mid-use shows the db overlay', async () => {
+  mock((u) => u.startsWith('/chat/messages') ? json(503, { code: 'db_unavailable' }) : json(200, { ok: true }))
+  render(<App />)
+  expect(await screen.findByText(/ฐานข้อมูลต่อไม่ได้/)).toBeTruthy()
+})
+
+it('server_error shows ref, never polls /health, dismiss button closes it', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const f = mock((u) => u.startsWith('/chat/messages') ? json(500, { code: 'server_error', ref: 'ab12cd34' }) : json(200, { ok: true }))
+  render(<App />)
+  expect(await screen.findByText(/ref ab12cd34/)).toBeTruthy()
+  await tick(40_000)
+  expect(healthCalls(f)).toBe(0)
+  await userEvent.click(screen.getByRole('button', { name: 'กลับไปใช้ต่อ' }))
+  expect(screen.queryByText(/ref ab12cd34/)).toBeNull()
+})
+
+it('polls /health with backoff 5s, 10s and closes itself once it answers 200', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  let down = true
+  let healthStatus = 503
+  const f = mock((u) => {
+    if (u === '/health') return healthStatus === 200 ? json(200, { ok: true }) : json(503, { code: 'db_unavailable' })
+    if (down) throw new TypeError('Failed to fetch')
+    return u.startsWith('/chat/messages') ? json(200, []) : json(200, { ok: true })
+  })
+  render(<App />)
+  await screen.findByText('ต่อเซิร์ฟเวอร์ไม่ได้')
+  await tick(5000)
+  expect(healthCalls(f)).toBe(1)
+  expect(screen.getByText(/ฐานข้อมูลต่อไม่ได้/)).toBeTruthy() // layer follows what /health says
+  await tick(5000)
+  expect(healthCalls(f)).toBe(1) // next poll is 10s away
+  await tick(5000)
+  expect(healthCalls(f)).toBe(2)
+  down = false
+  healthStatus = 200
+  await tick(20_000)
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(await screen.findByRole('log', { name: 'บทสนทนา' })).toBeTruthy()
+})
+
+it('concurrent failures keep one overlay and do not restart the countdown', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const f = mock((u) => u === '/health' ? json(503, { code: 'db_unavailable' }) : (() => { throw new TypeError('x') })())
+  render(<App />)
+  await screen.findByText('ต่อเซิร์ฟเวอร์ไม่ได้')
+  await tick(3000)
+  await act(async () => { await api('/other').catch(() => {}) }) // second failure while the overlay is up
+  await tick(2000)
+  expect(healthCalls(f)).toBe(1) // 5s after the FIRST failure
+})
+
+it('keeps the typed message through an outage', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  let down = false
+  mock((u, init) => {
+    if (u === '/health') return json(200, { ok: true })
+    if (down) throw new TypeError('Failed to fetch')
+    if (u === '/chat' && init?.method === 'POST') { down = true; throw new TypeError('Failed to fetch') }
+    return u.startsWith('/chat/messages') ? json(200, []) : json(200, { ok: true })
+  })
+  render(<App />)
+  const box = await screen.findByPlaceholderText('พิมพ์เล่าให้ฟังได้เลย…')
+  await userEvent.type(box, 'กินข้าว 50')
+  await userEvent.click(screen.getByRole('button', { name: 'ส่ง' }))
+  await screen.findByText('ต่อเซิร์ฟเวอร์ไม่ได้')
+  down = false
+  await tick(5000)
+  expect(screen.queryByRole('button', { name: 'ลองใหม่เดี๋ยวนี้' })).toBeNull()
+  expect((await screen.findByPlaceholderText('พิมพ์เล่าให้ฟังได้เลย…') as HTMLTextAreaElement).value).toBe('กินข้าว 50')
 })

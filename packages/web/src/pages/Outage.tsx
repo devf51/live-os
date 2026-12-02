@@ -23,7 +23,8 @@ export function Outage({ outage, onRecovered, onDismiss }: { outage: OutageInfo;
     const timer = setTimeout(() => ctl.abort(), 5000) // a black-holed network must not freeze the countdown
     try {
       const res = await fetch('/health', { signal: ctl.signal })
-      if (res.ok) return onRecovered()
+      // 200 alone is not enough: a SPA fallback page or a proxy can answer 200 for /health
+      if (res.ok && (await res.json().catch(() => null))?.ok === true) return onRecovered()
       setLayer(res.status === 503 ? 'db' : 'network')
     } catch {
       setLayer('network')

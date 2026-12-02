@@ -44,7 +44,7 @@ void retryUntil(async () => { await migrate(db); await seedDefaultCategories(db)
   onError: (e) => console.error('db not ready:', e instanceof Error ? e.message : e),
   stopped: () => closing,
 }).then((ok) => {
-  if (!ok) return
+  if (!ok || closing) return // migrate can finish after SIGTERM: do not start a scheduler on a closing pool
   ready = true
   scheduler = startScheduler({ db, sender, now: () => new Date() })
 })

@@ -2,11 +2,15 @@ import type { FastifyInstance } from 'fastify'
 import { sql } from 'kysely'
 import type { AppDeps } from './app.js'
 
-const DB_DOWN = new Set(['ECONNREFUSED', 'ETIMEDOUT', 'ENOTFOUND', 'PROTOCOL_CONNECTION_LOST', 'ER_ACCESS_DENIED_ERROR', 'POOL_CLOSED'])
+const DB_DOWN = new Set([
+  'ECONNREFUSED', 'ETIMEDOUT', 'ENOTFOUND', 'PROTOCOL_CONNECTION_LOST', 'ER_ACCESS_DENIED_ERROR', 'POOL_CLOSED',
+  'ECONNRESET', 'EHOSTUNREACH', 'EAI_AGAIN', 'EPIPE', 'ER_CON_COUNT_ERROR', 'ER_SERVER_SHUTDOWN', 'PROTOCOL_SEQUENCE_TIMEOUT',
+])
 
 export function isDbDown(err: unknown): boolean {
-  const code = (err as { code?: unknown } | null)?.code
-  return typeof code === 'string' && DB_DOWN.has(code)
+  const e = err as { code?: unknown; fatal?: unknown } | null
+  // mysql2 marks a connection-level failure with fatal:true even for codes not listed above
+  return e?.fatal === true || (typeof e?.code === 'string' && DB_DOWN.has(e.code))
 }
 
 export function registerHealth(app: FastifyInstance, deps: Pick<AppDeps, 'db' | 'ready'>): void {

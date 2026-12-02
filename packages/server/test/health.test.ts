@@ -37,6 +37,15 @@ describe('error handler', () => {
     expect(r.statusCode).toBe(503)
     expect(r.json()).toEqual({ code: 'db_unavailable' })
   })
+  it.each([
+    ['ECONNRESET', { code: 'ECONNRESET' }],
+    ['ER_SERVER_SHUTDOWN', { code: 'ER_SERVER_SHUTDOWN' }],
+    ['a fatal mysql2 error', { fatal: true }],
+  ])('%s (mysql restarted mid-use) -> 503 db_unavailable', async (_n, props) => {
+    const r = await boom(Object.assign(new Error('x'), props)).inject({ url: '/boom', cookies })
+    expect(r.statusCode).toBe(503)
+    expect(r.json()).toEqual({ code: 'db_unavailable' })
+  })
   it('other error -> 500 server_error with ref and no raw message', async () => {
     const r = await boom(new Error('secret-host')).inject({ url: '/boom', cookies })
     expect(r.statusCode).toBe(500)

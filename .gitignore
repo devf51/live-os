@@ -4,3 +4,7 @@ node_modules/
 .superripple/
 dist/
 .idea/
+.claude
+.README.md
+CLAUDE.md
+README.md

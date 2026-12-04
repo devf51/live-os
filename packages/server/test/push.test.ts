@@ -4,7 +4,6 @@ import { testDb } from './helpers/testDb.js'
 import { FakeSender } from './helpers/push.js'
 import type { Schema } from '../src/db/schema.js'
 import { buildApp } from '../src/app.js'
-import { hashPassword } from '../src/auth/auth.js'
 import { generateVAPIDKeys } from 'web-push'
 import { dispatchDue, WebPushSender } from '../src/push/push.js'
 import { DEFAULT_REMINDER_SETTINGS as S, planReminders } from '../src/reminders/reminders.js'
@@ -191,21 +190,14 @@ describe('WebPushSender', () => {
 
 describe('push routes', () => {
   let app: ReturnType<typeof buildApp>
-  let cookies: Record<string, string>
   const sender = new FakeSender()
   beforeAll(async () => {
-    app = buildApp({ db, ownerPasswordHash: await hashPassword('pw'), sessionSecret: 'test-secret-test-secret', sender, vapidPublicKey: 'PUBKEY' })
-    const res = await app.inject({ method: 'POST', url: '/auth/login', payload: { password: 'pw' } })
-    cookies = { [res.cookies[0]!.name]: res.cookies[0]!.value }
+    app = buildApp({ db, sender, vapidPublicKey: 'PUBKEY' })
   })
   afterAll(async () => { await app.close() })
-  const call = (method: 'GET' | 'POST' | 'DELETE', url: string, payload?: unknown) => app.inject({ method, url, payload: payload as object, cookies })
+  const call = (method: 'GET' | 'POST' | 'DELETE', url: string, payload?: unknown) => app.inject({ method, url, payload: payload as object })
   const body = (n: number, extra = {}) => ({ endpoint: sub(n).endpoint, expirationTime: null, keys: { p256dh: `p${n}`, auth: `a${n}` }, ...extra })
 
-  it('401 without a session', async () => {
-    for (const [method, url] of [['GET', '/push/vapid-key'], ['POST', '/push/subscribe'], ['DELETE', '/push/subscribe'], ['POST', '/push/test']] as const)
-      expect((await app.inject({ method, url })).statusCode).toBe(401)
-  })
   it('vapid-key', async () => {
     expect((await call('GET', '/push/vapid-key')).json()).toEqual({ key: 'PUBKEY' })
   })

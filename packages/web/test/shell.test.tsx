@@ -10,14 +10,11 @@ import * as push from '../src/push'
 vi.mock('../src/push', async (orig) => ({ ...(await orig<typeof push>()), enablePush: vi.fn(async () => 'ok' as const) }))
 
 const json = (status: number, body: unknown = {}) => new Response(JSON.stringify(body), { status })
-let loggedIn: boolean
 beforeEach(() => {
-  loggedIn = false
   vi.stubGlobal('matchMedia', () => ({ matches: false }))
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-    if (url === '/auth/login') { loggedIn = true; return json(200, { ok: true }) }
     if (url.startsWith('/chat/messages')) return json(200, [])
-    return loggedIn ? json(200, { ok: true }) : json(401, { error: 'unauthorized' })
+    return json(200, { ok: true })
   }))
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
@@ -31,26 +28,24 @@ it('needsIosInstall', () => {
   expect(needsIosInstall(IPHONE, true)).toBe(false)
 })
 
-it('401 shows login, then login shows chat with only a settings button', async () => {
+it('shows chat with only a settings button, no login', async () => {
   render(<App />)
-  const pw = await screen.findByLabelText('รหัสผ่าน')
-  await userEvent.type(pw, 'secret')
-  await userEvent.click(screen.getByRole('button', { name: 'เข้าสู่ระบบ' }))
   expect(await screen.findByRole('log', { name: 'บทสนทนา' })).toBeTruthy()
+  expect(screen.queryByLabelText('รหัสผ่าน')).toBeNull()
   expect(screen.queryByRole('navigation')).toBeNull()
   expect(screen.getByRole('button', { name: 'ตั้งค่า' })).toBeTruthy()
 })
 
 it('settings button calls enablePush', async () => {
-  render(<Settings onLogout={() => {}} />)
+  render(<Settings />)
   await userEvent.click(screen.getByRole('button', { name: 'เปิดการแจ้งเตือน' }))
   await waitFor(() => expect(push.enablePush).toHaveBeenCalled())
   expect(await screen.findByText('เปิดการแจ้งเตือนแล้ว')).toBeTruthy()
 })
 
-it('non-401 failure of /auth/me shows retry, not endless loading', async () => {
+it('server unreachable shows the outage overlay with retry, not endless loading', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline') }))
   render(<App />)
-  expect((await screen.findByRole('alert')).textContent).toContain('ต่อเซิร์ฟเวอร์ไม่ได้')
+  expect(await screen.findByText('ต่อเซิร์ฟเวอร์ไม่ได้')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'ลองใหม่เดี๋ยวนี้' })).toBeTruthy()
 })

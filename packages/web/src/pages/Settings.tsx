@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { api } from '../api'
 import { enablePush, needsIosInstall } from '../push'
 import { InstallGuide } from './InstallGuide'
 import { Button } from '@/components/ui/button'
@@ -10,7 +9,7 @@ const MSG = {
   unsupported: 'อุปกรณ์นี้ยังไม่รองรับการแจ้งเตือน',
 } as const
 
-export function Settings({ onLogout }: { onLogout: () => void }) {
+export function Settings() {
   const [msg, setMsg] = useState('')
   const ios = needsIosInstall(navigator.userAgent, matchMedia('(display-mode: standalone)').matches)
 
@@ -27,7 +26,6 @@ export function Settings({ onLogout }: { onLogout: () => void }) {
       {ios && <InstallGuide />}
       <Button onClick={enable}>เปิดการแจ้งเตือน</Button>
       <p role="status" className="text-sm text-muted-foreground">{msg}</p>
-      <Button variant="link" onClick={() => api('/auth/logout', { method: 'POST' }).finally(onLogout)}>ออกจากระบบ</Button>
     </div>
   )
 }

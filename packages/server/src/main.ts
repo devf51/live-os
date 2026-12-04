@@ -7,9 +7,9 @@ import { startScheduler } from './reminders/scheduler.js'
 import { retryUntil } from './boot.js'
 import { isDbDown } from './health.js'
 
-const { OWNER_PASSWORD_HASH, SESSION_SECRET, DATABASE_URL, PORT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT } = process.env
-if (!OWNER_PASSWORD_HASH || !SESSION_SECRET || !DATABASE_URL || !VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY || !VAPID_SUBJECT) {
-  console.error('Missing env: OWNER_PASSWORD_HASH, SESSION_SECRET, DATABASE_URL, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT are required (npm run vapid -w packages/server generates the VAPID ones)')
+const { DATABASE_URL, PORT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT } = process.env
+if (!DATABASE_URL || !VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY || !VAPID_SUBJECT) {
+  console.error('Missing env: DATABASE_URL, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT are required (npm run vapid -w packages/server generates the VAPID ones)')
   process.exit(1)
 }
 
@@ -34,8 +34,6 @@ const app = buildApp({
   db,
   sender,
   vapidPublicKey: VAPID_PUBLIC_KEY,
-  ownerPasswordHash: OWNER_PASSWORD_HASH,
-  sessionSecret: SESSION_SECRET,
   ready: () => ready,
   notReadyCode: () => bootCode,
 })

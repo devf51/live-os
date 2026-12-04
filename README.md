@@ -34,19 +34,13 @@ npm run dev -w packages/web
 | ตัวแปร | ความหมาย |
 |---|---|
 | `DATABASE_URL` | เช่น `mysql://root@127.0.0.1:3307/liveos` |
-| `OWNER_PASSWORD_HASH` | hash ของรหัสผ่านล็อกอิน (รูปแบบ `salt:key` แบบ scrypt) |
-| `SESSION_SECRET` | สุ่มยาว ≥ 32 ไบต์ |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | คีย์ Web Push |
 | `VAPID_SUBJECT` | `mailto:อีเมลจริง` |
 | `ANTHROPIC_API_KEY` | ถ้าไม่ตั้ง `/chat` จะตอบ 503 |
 | `ANTHROPIC_MODEL` | (ไม่บังคับ) รหัสรุ่นที่ใช้ |
 | `PORT` | (ไม่บังคับ) ค่าเริ่มต้น 3000 |
 
-สร้าง hash รหัสผ่านใหม่:
-
-```sh
-node --import tsx -e "import('./packages/server/src/auth/auth.ts').then(async m => console.log(await m.hashPassword(process.argv[1])))" 'รหัสผ่านของคุณ'
-```
+ไม่มีระบบล็อกอิน: ใครเข้าถึงพอร์ตเซิร์ฟเวอร์ได้ก็ใช้ได้ ห้ามเปิดออกอินเทอร์เน็ตตรงๆ
 
 ## เทสต์
 

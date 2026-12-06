@@ -18,7 +18,9 @@ async function main() {
   if (!apiKey) { console.error('GEMINI_API_KEY is not set (use --dry to validate the case file without the API)'); process.exit(2) }
   const llm = new GeminiLlm({ apiKey, model: process.env.GEMINI_MODEL })
   let pass = 0, mT = 0, mP = 0, dT = 0, dP = 0, critFail = 0
+  const delay = Number(process.env.EVAL_DELAY_MS) || 0 // free tier is 15 requests/min: set 4500
   for (const c of cases) {
+    if (delay) await new Promise((r) => setTimeout(r, delay))
     let r: ReturnType<typeof compare>
     try {
       r = compare(c, (await llm.interpret({ text: c.input, nowIso: c.nowIso, recent: [], context: c.context })) as never)

@@ -43,11 +43,12 @@ export function toMessages(recent: { role: 'user' | 'bot'; text: string }[], tex
   return out
 }
 
-/** Gemini's schema subset has no oneOf/const (unconfirmed for parametersJsonSchema): send anyOf + single-value enum. The server re-validates anyway. */
+/** Gemini rejects this schema as "too many states" with bounds, and has no oneOf/const: send anyOf + single-value enum, no bounds. The server re-validates with actionSchema anyway. */
+const BOUNDS = new Set(['minLength', 'maxLength', 'minimum', 'maximum', 'minItems', 'maxItems'])
 export function toGeminiSchema(n: unknown): unknown {
   if (Array.isArray(n)) return n.map(toGeminiSchema)
   if (!n || typeof n !== 'object') return n
-  return Object.fromEntries(Object.entries(n).map(([k, v]) => (k === 'oneOf' ? ['anyOf', toGeminiSchema(v)] : k === 'const' ? ['enum', [v]] : [k, toGeminiSchema(v)])))
+  return Object.fromEntries(Object.entries(n).filter(([k]) => !BOUNDS.has(k)).map(([k, v]) => (k === 'oneOf' ? ['anyOf', toGeminiSchema(v)] : k === 'const' ? ['enum', [v]] : [k, toGeminiSchema(v)])))
 }
 
 export class GeminiLlm implements LlmClient {

@@ -1,5 +1,5 @@
-// Usage: ANTHROPIC_API_KEY=... npx tsx eval/run-eval.ts [--dry]   (from packages/server; or `npm run eval -w packages/server`)
-import { AnthropicLlm } from '../src/llm/anthropic.js'
+// Usage: GEMINI_API_KEY=... npx tsx eval/run-eval.ts [--dry]   (from packages/server; or `npm run eval -w packages/server`)
+import { GeminiLlm } from '../src/llm/gemini.js'
 import { buildSystem } from '../src/llm/prompt.js'
 import { compare } from './compare.js'
 import { loadCases } from './cases.js'
@@ -14,9 +14,9 @@ async function main() {
     console.log(`dry run ok: ${cases.length} cases, ${cases.filter((c) => c.critical).length} critical, prompts build`)
     return
   }
-  const apiKey = process.env.ANTHROPIC_API_KEY
-  if (!apiKey) { console.error('ANTHROPIC_API_KEY is not set (use --dry to validate the case file without the API)'); process.exit(2) }
-  const llm = new AnthropicLlm({ apiKey, model: process.env.ANTHROPIC_MODEL })
+  const apiKey = process.env.GEMINI_API_KEY
+  if (!apiKey) { console.error('GEMINI_API_KEY is not set (use --dry to validate the case file without the API)'); process.exit(2) }
+  const llm = new GeminiLlm({ apiKey, model: process.env.GEMINI_MODEL })
   let pass = 0, mT = 0, mP = 0, dT = 0, dP = 0, critFail = 0
   for (const c of cases) {
     let r: ReturnType<typeof compare>

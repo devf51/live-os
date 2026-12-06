@@ -36,8 +36,8 @@ npm run dev -w packages/web
 | `DATABASE_URL` | เช่น `mysql://root@127.0.0.1:3307/liveos` |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | คีย์ Web Push |
 | `VAPID_SUBJECT` | `mailto:อีเมลจริง` |
-| `ANTHROPIC_API_KEY` | ถ้าไม่ตั้ง `/chat` จะตอบ 503 |
-| `ANTHROPIC_MODEL` | (ไม่บังคับ) รหัสรุ่นที่ใช้ |
+| `GEMINI_API_KEY` | ถ้าไม่ตั้ง `/chat` จะตอบ 503 |
+| `GEMINI_MODEL` | (ไม่บังคับ) รหัสรุ่นที่ใช้ |
 | `PORT` | (ไม่บังคับ) ค่าเริ่มต้น 3000 |
 
 ไม่มีระบบล็อกอิน: ใครเข้าถึงพอร์ตเซิร์ฟเวอร์ได้ก็ใช้ได้ ห้ามเปิดออกอินเทอร์เน็ตตรงๆ
@@ -50,7 +50,7 @@ TEST_DATABASE_URL=mysql://root@127.0.0.1:3307/liveos_test npx vitest run
 
 เทสต์ใช้ฐาน `liveos_test` (สร้างเองถ้ายังไม่มี) และรันทีละไฟล์เพราะแชร์ฐานเดียว
 
-## eval ภาษาไทย (ต้องมี `ANTHROPIC_API_KEY`)
+## eval ภาษาไทย (ต้องมี `GEMINI_API_KEY`)
 
 ```sh
 npm run eval -w packages/server

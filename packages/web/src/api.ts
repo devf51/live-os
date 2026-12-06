@@ -17,7 +17,7 @@ export function classify(status: number, body?: Body): OutageLayer | null {
   if (body?.code === 'db_unavailable') return 'db'
   if (body?.code === 'migration_failed') return 'migration'
   if (body?.code === 'server_error') return 'server'
-  if (body?.code === 'llm_unconfigured') return null // POST /chat without ANTHROPIC_API_KEY: the caller shows body.error
+  if (body?.code === 'llm_unconfigured') return null // POST /chat without GEMINI_API_KEY: the caller shows body.error
   return 'network'
 }
 

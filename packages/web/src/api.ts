@@ -1,4 +1,3 @@
-export const UNAUTHORIZED_EVENT = 'live-os:unauthorized'
 export const OUTAGE_EVENT = 'live-os:outage'
 export const RECOVERED_EVENT = 'live-os:recovered'
 
@@ -18,7 +17,7 @@ export function classify(status: number, body?: Body): OutageLayer | null {
   if (body?.code === 'db_unavailable') return 'db'
   if (body?.code === 'migration_failed') return 'migration'
   if (body?.code === 'server_error') return 'server'
-  if (body?.code === 'llm_unconfigured') return null // POST /chat without ANTHROPIC_API_KEY: the caller shows body.error
+  if (body?.code === 'llm_unconfigured') return null // POST /chat without GEMINI_API_KEY: the caller shows body.error
   return 'network'
 }
 
@@ -35,7 +34,6 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     raise({ layer: 'network' })
     throw e
   }
-  if (res.status === 401) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT))
   if (!res.ok) {
     const body: Body | undefined = await res.json().catch(() => undefined)
     const layer = classify(res.status, body)

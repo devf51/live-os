@@ -12,10 +12,10 @@ describe('eval case file', () => {
   })
   it('--dry runs without an API key; a real run without a key fails fast', () => {
     const cwd = fileURLToPath(new URL('..', import.meta.url))
-    const env = { ...process.env, ANTHROPIC_API_KEY: '' }
+    const env = { ...process.env, GEMINI_API_KEY: '' }
     const dry = execFileSync(process.execPath, ['--import', 'tsx', 'eval/run-eval.ts', '--dry'], { cwd, env, encoding: 'utf8' })
     expect(dry).toContain('dry run ok')
-    expect(() => execFileSync(process.execPath, ['--import', 'tsx', 'eval/run-eval.ts'], { cwd, env, encoding: 'utf8', stdio: 'pipe' })).toThrow(/ANTHROPIC_API_KEY is not set/)
+    expect(() => execFileSync(process.execPath, ['--import', 'tsx', 'eval/run-eval.ts'], { cwd, env, encoding: 'utf8', stdio: 'pipe' })).toThrow(/GEMINI_API_KEY is not set/)
   }, 30_000)
 })
 

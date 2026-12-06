@@ -32,5 +32,5 @@ export default defineConfig({
     }),
   ],
   // dev only: the client calls same-origin paths exactly as the server routes
-  server: { proxy: Object.fromEntries(['/auth', '/settings', '/push', '/today', '/summary', '/habits', '/chat', '/health'].map((p) => [p, API])) },
+  server: { proxy: Object.fromEntries(['/settings', '/push', '/today', '/summary', '/habits', '/chat', '/health'].map((p) => [p, API])) },
 })

@@ -4,7 +4,6 @@ import { testDb } from './helpers/testDb.js'
 import type { Schema } from '../src/db/schema.js'
 import { buildApp } from '../src/app.js'
 import { testPush } from './helpers/push.js'
-import { hashPassword } from '../src/auth/auth.js'
 import { handleMessage, undoMessage, ChatError } from '../src/chat/chat.js'
 import { FakeLlm } from '../src/llm/fake.js'
 import type { LlmResult } from '../src/llm/llm.js'
@@ -227,22 +226,11 @@ describe('LLM failure, timeout, context', () => {
 
 describe('routes', () => {
   let app: ReturnType<typeof buildApp>
-  let cookies: Record<string, string>
-  let hash: string
-  beforeAll(async () => { hash = await hashPassword('pw') }, 30_000)
   const setup = async (llm?: FakeLlm) => {
-    app = buildApp({ db, ownerPasswordHash: hash, sessionSecret: 'test-secret-test-secret', llm, now, ...testPush })
-    const res = await app.inject({ method: 'POST', url: '/auth/login', payload: { password: 'pw' } })
-    cookies = { [res.cookies[0]!.name]: res.cookies[0]!.value }
+    app = buildApp({ db, llm, now, ...testPush })
   }
-  const call = (method: 'GET' | 'POST', url: string, payload?: unknown) => app.inject({ method, url, payload: payload as never, cookies })
+  const call = (method: 'GET' | 'POST', url: string, payload?: unknown) => app.inject({ method, url, payload: payload as never })
 
-  it('401 without a session on every route', async () => {
-    await setup(new FakeLlm({}))
-    for (const [method, url] of [['POST', '/chat'], ['GET', '/chat/messages'], ['POST', '/chat/actions/1/undo']] as const)
-      expect((await app.inject({ method, url })).statusCode).toBe(401)
-    await app.close()
-  })
   it('POST /chat validates the body and needs a model', async () => {
     await setup(new FakeLlm({}))
     for (const p of [{ text: '' }, { text: '   ' }, { text: 'a'.repeat(2001) }, { text: 5 }, {}]) expect((await call('POST', '/chat', p)).statusCode).toBe(400)
